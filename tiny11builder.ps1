@@ -3,7 +3,7 @@
     精简 Windows 11：制作精简 ISO / 精简当前系统 / 独立维护小工具（多模式中文版）。
 #>
 
-# 版本 3.9
+# 版本 4.0
 
 #---------[ 参数 ]---------#
 param (
@@ -3025,6 +3025,24 @@ $script:LiveDefaultHiveMounted = $false
 if ($script:LiveMode) {
     $script:LiveDefaultHiveMounted = Mount-DefaultUserHiveLive
 }
+
+# ===== 环境变量：TEMP / TMP 指向系统盘根下的 TEMP（三种模式 × 两种操作对象，共用本段）=====
+# 系统变量 → HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment
+#   （映像形式写 ControlSet001，活动系统由 Get-TargetRegPath 映射为 CurrentControlSet）
+# 用户变量 → HKCU\Environment，走 Set-UserRegistryValue 双落点
+#   （制作 ISO: 默认用户模板 + 系统默认配置单元；精简本机: HKCU + 默认用户模板）
+# 「安装盘」按用户 2026-12-17 口径统一取 $env:SystemDrive：活动系统为本机系统盘，
+# 制作 ISO 时为宿主机的系统盘（宿主机非 C: 时写入的路径亦非 C:，已向用户说明）。
+$tempPath = Join-Path $env:SystemDrive 'TEMP'
+# 环境变量写入的是安装盘根下的 TEMP；实际创建的目录在映像模式位于挂载根下（$ScratchDir\TEMP）
+$tempDirToCreate = if ($script:LiveMode) { $tempPath } else { Join-Path $ScratchDir 'TEMP' }
+New-Item -ItemType Directory -Force -Path $tempDirToCreate | Out-Null
+Write-Output "已创建 TEMP 目录：$tempDirToCreate"
+Set-RegistryValue 'HKLM\zSYSTEM\ControlSet001\Control\Session Manager\Environment' 'TEMP' 'REG_EXPAND_SZ' $tempPath
+Set-RegistryValue 'HKLM\zSYSTEM\ControlSet001\Control\Session Manager\Environment' 'TMP' 'REG_EXPAND_SZ' $tempPath
+Set-UserRegistryValue 'HKLM\zNTUSER\Environment' 'TEMP' 'REG_EXPAND_SZ' $tempPath
+Set-UserRegistryValue 'HKLM\zNTUSER\Environment' 'TMP' 'REG_EXPAND_SZ' $tempPath
+
 Write-Output ' '
 # ===== Dism++ 选定项：系统优化（三种模式 × 两种操作对象，共用本段）=====
 # 规则来源：Chuyu-Team/Dism-Multi-language 的 Data.xml（MIT）。本段按选定的 O 编号逐项实现，
